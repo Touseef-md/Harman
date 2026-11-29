@@ -1,0 +1,194 @@
+name: AI Issue & PR Agent
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  models: read
+
+jobs:
+  ai-agent:
+    # Run if:
+    # 1. An issue gets the 'ai-fix' label
+    # 2. OR a comment starting with '/ai ' (one-shot) or '/ai-chat ' (with PR history) is posted on a PR
+    if: |
+      (github.event_name == 'issues' && github.event.label.name == 'ai-fix') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && (startsWith(github.event.comment.body, '/ai ') || startsWith(github.event.comment.body, '/ai-chat ')) && github.actor != 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: React with 👀 to acknowledge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" == "issue_comment" ]; then
+            gh api repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions -f content='eyes'
+          else
+            gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/reactions -f content='eyes'
+          fi
+
+      - name: Determine target branch and mode
+        id: branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          if [ "${{ github.event_name }}" == "issue_comment" ]; then
+            # Added --repo so gh doesn't look for a local .git folder
+            PR_BRANCH=$(gh pr view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json headRefName -q .headRefName)
+            echo "name=$PR_BRANCH" >> $GITHUB_OUTPUT
+            echo "is_pr=true" >> $GITHUB_OUTPUT
+
+            # Enable PR comment history only when triggered with /ai-chat
+            if [[ "$COMMENT_BODY" == /ai-chat* ]]; then
+              echo "use_history=true" >> $GITHUB_OUTPUT
+            else
+              echo "use_history=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "name=fix/issue-${{ github.event.issue.number }}" >> $GITHUB_OUTPUT
+            echo "is_pr=false" >> $GITHUB_OUTPUT
+            echo "use_history=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Check out the PR branch directly if responding to a PR comment
+          ref: ${{ steps.branch.outputs.is_pr == 'true' && steps.branch.outputs.name || github.event.repository.default_branch }}
+
+      - name: Set up Python & Aider
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install aider-chat
+
+      - name: Prepare Git branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${{ steps.branch.outputs.is_pr }}" == "false" ]; then
+            git checkout -b ${{ steps.branch.outputs.name }}
+          fi
+
+      - name: List Gemini Models
+        run: |
+          aider --list-models gemini/
+
+      - name: Run Aider
+        env:
+          OPENAI_API_BASE: https://models.inference.ai.azure.com
+          OPENAI_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          USE_HISTORY: ${{ steps.branch.outputs.use_history }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ "$EVENT_NAME" == "issue_comment" ]; then
+            PR_BODY=$(gh pr view ${{ github.event.issue.number }} --json body -q .body)
+
+            if [ "$USE_HISTORY" == "true" ]; then
+              # Conversational Mode (/ai-chat): Includes full PR thread history & supports Q&A or edits
+              PR_COMMENTS=$(gh pr view ${{ github.event.issue.number }} --json comments --jq '.comments[] | "[\(.author.login)]: \(.body)\n---"')
+
+              cat << 'EOF' > /tmp/prompt.txt
+          You are an AI pair programmer collaborating on a GitHub Pull Request.
+          Review the PR details, the conversation history below, and the latest message.
+          - If the user is asking a question, discussing design, or hasn't confirmed changes yet, answer clearly without modifying files.
+          - If the user is instructing you to make or update code/files, immediately create or edit the necessary files in the repository without asking for permission.
+
+          PR Title:
+          EOF
+              echo "$ISSUE_TITLE" >> /tmp/prompt.txt
+              echo -e "\nPR Description:\n$PR_BODY" >> /tmp/prompt.txt
+              echo -e "\nConversation History:\n$PR_COMMENTS" >> /tmp/prompt.txt
+              echo -e "\nLatest Message:\n$COMMENT_BODY" >> /tmp/prompt.txt
+            else
+              # One-Shot Mode (/ai): Stateless, forces immediate file changes without asking questions
+              cat << 'EOF' > /tmp/prompt.txt
+          You are running in non-interactive automated mode. Do NOT ask questions or ask for permission to add/create files—immediately create or edit the necessary files in the repository right now.
+
+          PR Title:
+          EOF
+              echo "$ISSUE_TITLE" >> /tmp/prompt.txt
+              echo -e "\nPR Description:\n$PR_BODY" >> /tmp/prompt.txt
+              echo -e "\nReviewer's new instruction:\n$COMMENT_BODY" >> /tmp/prompt.txt
+            fi
+          else
+            # Initial Issue Trigger (ai-fix label)
+            cat << 'EOF' > /tmp/prompt.txt
+          You are running in non-interactive automated mode. Do NOT ask questions or ask for permission to add/create files—immediately create or edit the necessary files in the repository right now.
+
+          Resolve GitHub Issue #${{ github.event.issue.number }}:
+          EOF
+            echo "$ISSUE_TITLE" >> /tmp/prompt.txt
+            echo -e "\nDetails:\n$ISSUE_BODY" >> /tmp/prompt.txt
+          fi
+
+          run_aider() {
+            set -o pipefail
+            timeout 90s aider --model "$1" \
+                              --edit-format diff-fenced \
+                              --no-stream \
+                              --yes-always \
+                              --no-auto-commits \
+                              --message-file /tmp/prompt.txt 2>&1 | tee /tmp/aider_output.txt
+          }
+
+          echo "Trying primary model: gemini/gemini-3.8-flash..."
+          if ! run_aider "gemini/gemini-3.8-flash"; then
+            echo "Primary model timed out or failed (likely 503). Falling back to gemini/gemini-3.5-flash-lite..."
+            run_aider "gemini/gemini-3.5-flash-lite"
+          fi
+
+      - name: Commit and Push Changes
+        id: git_push
+        run: |
+          if [[ -n $(git status -s) ]]; then
+            git add .
+            git commit -m "AI update for #${{ github.event.issue.number }}"
+            git push -u origin ${{ steps.branch.outputs.name }}
+            echo "changes_pushed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changes_pushed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Open PR or Reply to Comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.branch.outputs.is_pr }}" == "false" ] && [ "${{ steps.git_push.outputs.changes_pushed }}" == "true" ]; then
+            gh pr create \
+              --title "Fix #${{ github.event.issue.number }}: ${{ github.event.issue.title }}" \
+              --body "Automated fix generated by Aider for #${{ github.event.issue.number }}." \
+              --base ${{ github.event.repository.default_branch }} \
+              --head ${{ steps.branch.outputs.name }}
+          elif [ "${{ steps.branch.outputs.is_pr }}" == "true" ]; then
+            # Strip Aider's startup banner and retry logs so the PR comment is clean
+            CLEAN_REPLY=$(grep -vE '^(Warning:|───|Aider v|Model:|Git repo:|Repo-map:|https://aider.chat|Tokens:|litellm\.|The API provider|Retrying in)' /tmp/aider_output.txt | tail -c 3500)
+            if [ -z "$CLEAN_REPLY" ]; then
+              CLEAN_REPLY="⚠️ Aider finished running without generating a text response or file changes. Check the Actions log for details."
+            fi
+            if [ "${{ steps.git_push.outputs.changes_pushed }}" == "true" ]; then
+              gh pr comment ${{ github.event.issue.number }} --body "✅ I've updated the PR based on your feedback.
+
+          <details>
+          <summary>Agent Notes</summary>
+
+          $CLEAN_REPLY
+          </details>"
+            else
+              gh pr comment ${{ github.event.issue.number }} --body "$CLEAN_REPLY"
+            fi
+          fi
