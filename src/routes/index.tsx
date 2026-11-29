@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import heroImg from "@/assets/hero-apothecary.jpg";
-import doctorImg from "@/assets/doctor-portrait.jpg";
+import aboutRemediesImg from "@/assets/about-remedies.jpg";
 import sprigImg from "@/assets/sprig.png";
 
 export const Route = createFileRoute("/")({
@@ -164,6 +164,7 @@ function Homeopathy() {
       d: "Remedies pass information to the body, coaxing an immune reaction so it may adapt to optimal function and heal itself.",
     },
   ];
+  
   return (
     <section id="homeopathy" className="relative px-6 py-20 md:px-10 md:py-40">
       <div className="mx-auto max-w-6xl">
@@ -199,14 +200,24 @@ function About() {
       <div className="mx-auto grid max-w-6xl items-center gap-16 md:grid-cols-2">
         <div className="relative">
           <div className="absolute -top-6 -left-6 h-full w-full rounded-sm border border-sage-deep/30" />
-          <img
-            src={doctorImg}
-            alt="Portrait of Dr. Ritu Sandhu"
-            className="relative h-[32rem] w-full rounded-sm object-cover"
-            loading="lazy"
-            width={1200}
-            height={1500}
-          />
+          <div className="relative overflow-hidden rounded-sm bg-cream ring-1 ring-sage-deep/15 shadow-[0_24px_60px_-28px_oklch(0.32_0.045_150/0.22)]">
+            <img
+              src={aboutRemediesImg}
+              alt="Classical homeopathic remedies, mortar and pestle, amber tincture bottles, botanical herbs, and globules"
+              className="aspect-square w-full object-cover saturate-[0.92] contrast-[0.98]"
+              loading="lazy"
+              width={1024}
+              height={1024}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-moss/10 via-transparent to-cream/20 mix-blend-multiply"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-cream/45"
+            />
+          </div>
           <img
             src={sprigImg}
             alt=""
