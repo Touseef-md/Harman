@@ -164,6 +164,7 @@ function Homeopathy() {
       d: "Remedies pass information to the body, coaxing an immune reaction so it may adapt to optimal function and heal itself.",
     },
   ];
+  
   return (
     <section id="homeopathy" className="relative px-6 py-20 md:px-10 md:py-40">
       <div className="mx-auto max-w-6xl">
