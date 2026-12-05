@@ -1,7 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "harman",
-  "main": "src/server.ts",
+  "main": "./dist/server/server.js",
+"assets": { "directory": "./dist/client" },
   "compatibility_date": "2026-11-29",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
@@ -13,5 +14,6 @@
   "secrets": {
     "required": ["GOOGLE_SHEETS_WEBHOOK_SECRET"]
   },
-  "previews": {}
+  "previews": {},
+  "preview_urls": true,
 }
