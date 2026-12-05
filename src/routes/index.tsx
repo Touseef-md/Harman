@@ -1,7 +1,9 @@
+import { useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import heroImg from "@/assets/hero-apothecary.jpg";
 import doctorImg from "@/assets/doctor-portrait.jpg";
 import sprigImg from "@/assets/sprig.png";
+import { submitConsultationRequest } from "@/lib/consultation";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -328,6 +330,47 @@ function Consultations() {
 }
 
 function Contact() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
+  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (status === "submitting") return;
+
+    setStatus("submitting");
+    setErrorMessage("");
+
+    try {
+      const result = await submitConsultationRequest({
+        data: { name, email, phone, message, website },
+      });
+
+      if (result.ok) {
+        setStatus("success");
+        setName("");
+        setEmail("");
+        setPhone("");
+        setMessage("");
+        setWebsite("");
+      } else {
+        setStatus("error");
+        setErrorMessage(result.error);
+      }
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(
+        err instanceof Error && err.message
+          ? err.message
+          : "Something went wrong while sending your request. Please try again or contact us directly.",
+      );
+    }
+  }
+
   return (
     <section id="contact" className="px-6 py-28 md:px-10 md:py-40">
       <div className="mx-auto grid max-w-6xl gap-16 md:grid-cols-2">
@@ -358,7 +401,7 @@ function Contact() {
               <dd className="space-y-1 text-foreground/80">
                 <div>+91 95 0108 5298</div>
                 <div>
-                  <a href="mailto:clinic@anjalirao.health" className="underline-offset-4 hover:underline">
+                  <a href="mailto:drritu4179@gmail.com" className="underline-offset-4 hover:underline">
                     drritu4179@gmail.com
                   </a>
                 </div>
@@ -367,50 +410,115 @@ function Contact() {
           </dl>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            alert("Thank you — the clinic will be in touch within one working day.");
-          }}
-          className="space-y-6 rounded-sm border border-border bg-card p-8 md:p-10"
-        >
-          <Field label="Your name">
-            <input
-              type="text"
-              required
-              className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss"
-            />
-          </Field>
-          <Field label="Email">
-            <input
-              type="email"
-              required
-              className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss"
-            />
-          </Field>
-          <Field label="Phone (optional)">
-            <input
-              type="tel"
-              className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss"
-            />
-          </Field>
-          <Field label="How can we help?">
-            <textarea
-              required
-              rows={4}
-              className="w-full resize-none border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss"
-            />
-          </Field>
-          <button
-            type="submit"
-            className="mt-2 w-full rounded-full bg-moss py-3.5 text-sm tracking-wide text-cream transition-colors hover:bg-ink"
+        {status === "success" ? (
+          <div
+            role="status"
+            className="flex flex-col justify-center rounded-sm border border-sage-deep/30 bg-card p-8 md:p-10"
           >
-            Request appointment
-          </button>
-          <p className="text-center text-xs text-muted-foreground">
-            We respond within one working day. All correspondence is private.
-          </p>
-        </form>
+            <p className="eyebrow mb-3">
+              <span className="deco-rule mr-3" />Request received
+            </p>
+            <h3 className="font-display text-3xl text-moss">
+              Thank you for reaching out.
+            </h3>
+            <p className="mt-4 text-sm leading-relaxed text-foreground/75">
+              Your consultation request has been received. Dr. Ritu Sandhu&apos;s
+              clinic will get in touch within one working day.
+            </p>
+            <button
+              type="button"
+              onClick={() => setStatus("idle")}
+              className="mt-8 self-start rounded-full border border-moss/25 px-6 py-2.5 text-sm tracking-wide text-moss transition-colors hover:border-moss"
+            >
+              Send another inquiry
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-6 rounded-sm border border-border bg-card p-8 md:p-10"
+          >
+            {/* Honeypot field for spam bots */}
+            <div className="hidden" aria-hidden="true">
+              <label>
+                Website
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <Field label="Your name">
+              <input
+                type="text"
+                name="name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={status === "submitting"}
+                className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss disabled:opacity-60"
+              />
+            </Field>
+            <Field label="Email">
+              <input
+                type="email"
+                name="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={status === "submitting"}
+                className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss disabled:opacity-60"
+              />
+            </Field>
+            <Field label="Phone (optional)">
+              <input
+                type="tel"
+                name="phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={status === "submitting"}
+                className="w-full border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss disabled:opacity-60"
+              />
+            </Field>
+            <Field label="How can we help?">
+              <textarea
+                name="message"
+                required
+                minLength={5}
+                rows={4}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                disabled={status === "submitting"}
+                className="w-full resize-none border-b border-foreground/15 bg-transparent py-2 outline-none transition-colors focus:border-moss disabled:opacity-60"
+              />
+            </Field>
+
+            {status === "error" && (
+              <p
+                role="alert"
+                className="rounded-sm border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+              >
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={status === "submitting"}
+              className="mt-2 w-full rounded-full bg-moss py-3.5 text-sm tracking-wide text-cream transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {status === "submitting" ? "Sending request…" : "Request appointment"}
+            </button>
+            <p className="text-center text-xs text-muted-foreground">
+              We respond within one working day. All correspondence is private.
+            </p>
+          </form>
+        )}
       </div>
     </section>
   );

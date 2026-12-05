@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "harman",
+  "main": "./dist/server/server.js",
+"assets": { "directory": "./dist/client" },
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "GOOGLE_SHEETS_WEBHOOK_URL": "https://script.google.com/macros/s/AKfycbwHUbrrGZStFDToRX8HWJ2MyenRMSoywGw0qVUcAllZD4EYcL0NqxAQdgcuQwBcY18j/exec"
+  },
+  "secrets": {
+    "required": ["GOOGLE_SHEETS_WEBHOOK_SECRET"]
+  },
+  "previews": {},
+  "preview_urls": true,
+}
