@@ -9,7 +9,7 @@
     "enabled": true
   },
   "vars": {
-    "GOOGLE_SHEETS_WEBHOOK_URL": "https://script.google.com/macros/s/AKfycbwHUbrrGZStFDToRX8HWJ2MyenRMSoywGw0qVUcAllZD4EYcL0NqxAQdgcuQwBcY18j/exec"
+    "GOOGLE_SHEETS_WEBHOOK_URL": "https://script.google.com/macros/s/AKfycbxzmFewvYmF1O2n0LUsFGeQx8f_PGCuM0o7uS1P_dYhw6r6K7KOh6KTrv_fEEkRs0c/exec"
   },
   "secrets": {
     "required": ["GOOGLE_SHEETS_WEBHOOK_SECRET"]
